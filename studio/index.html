@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuroEvolution Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#0e151d;--surface:#141f2a;--line:#263746;--muted:#93a6b8;--text:#e9f1f8;--accent:#68e0b0;--blue:#8ebeff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+header{height:74px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 32px;gap:12px}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.7px}.brand b{color:var(--accent)}.subtitle{font-size:12px;color:var(--muted)}
+main{max-width:1280px;margin:auto;padding:28px 32px 42px}.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:24px}h1{font-size:28px;letter-spacing:-1px;margin:0 0 4px}h2{font-size:16px;margin:0 0 14px}p{margin:0;color:var(--muted)}small,.muted{color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:8px;color:var(--accent);border:1px solid #33594d;background:#142b27;border-radius:20px;padding:6px 12px;white-space:nowrap}.dot{width:7px;height:7px;background:currentColor;border-radius:50%}
+.dashboard{display:grid;grid-template-columns:290px minmax(0,1fr);gap:18px}.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}.controls{align-self:start}.controls>div{margin-bottom:20px}label{display:block;color:#cad7e4;font-weight:550;margin-bottom:8px;font-size:13px}
+input[type=number],select{width:100%;padding:11px 12px;background:#0e1721;border:1px solid #344856;border-radius:8px;color:var(--text);font:inherit}input:focus,select:focus,button:focus,a:focus{outline:2px solid var(--blue);outline-offset:3px}
+.checks{display:flex;gap:8px}.checks label{margin:0;flex:1;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;border:1px solid #344856;background:#0e1721;border-radius:8px;padding:10px 6px}
+input[type=checkbox]{accent-color:var(--accent)}button,.link{font:600 14px system-ui;border:0;border-radius:8px;padding:12px 16px;cursor:pointer;background:var(--accent);color:#08241b;text-align:center;text-decoration:none}
+button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:none}.full{width:100%}.secondary{background:none;color:var(--text);border:1px solid #3c5265}.small{padding:9px 13px;font-size:13px}
+.right{display:grid;gap:18px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.metric{padding:16px}.metric strong{display:block;font:600 clamp(17px,2.4vw,25px)/1.4 ui-monospace,monospace;margin-top:8px;color:var(--accent);overflow-wrap:anywhere}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.progress{height:7px;border-radius:6px;overflow:hidden;background:#293846;margin:12px 0 6px}.progress>div{height:100%;background:var(--accent);width:0;transition:width .25s}.chart{width:100%;height:230px;display:block;margin-top:10px}.chart-note{font-size:12px;margin-top:4px}
+.lower{display:grid;grid-template-columns:1fr 1fr;gap:18px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}th,td{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--muted)}td:last-child,th:last-child{text-align:right;font-family:ui-monospace,monospace}.best{color:var(--accent)}.predict{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.prediction{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.prediction strong{display:block;font-family:ui-monospace,monospace;font-size:17px;margin-top:3px}.network{height:105px;width:100%;margin-bottom:11px}.notice{font-size:12px;margin-top:12px}.error{color:#ffb1a9;margin-top:10px;overflow-wrap:anywhere}
+@media(max-width:850px){header{padding:0 18px}main{padding:20px 16px}.dashboard{grid-template-columns:1fr}.lower{grid-template-columns:1fr}.intro{align-items:flex-start}.metrics{gap:7px}.metric{padding:12px}.metric strong{font-size:17px}}@media(max-width:460px){.subtitle{display:none}.intro{display:block}.intro .badge{margin-top:12px}.metrics{grid-template-columns:1fr 1fr}.metrics .metric:last-child{grid-column:span 2}.chart{height:200px}}
+</style></head>
+<body>
+<header><div><div class="brand"><b>Neuro</b>Evolution Studio</div><div class="subtitle">Лаборатория нейронных сетей</div></div><span class="badge"><span class="dot"></span>Локальный режим</span></header>
+<main><div class="intro"><div><h1>Эксперименты</h1><p>Аппроксимация y = x₁ × x₂ · сравнение размеров сети</p></div><span class="badge" id="status" role="status">Готов к запуску</span></div>
+<div class="dashboard"><aside class="panel controls">
+<h2>Конфигурация</h2>
+<form id="config">
+<div><label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" step="1" value="42" required></div>
+<div style="margin-top:16px"><label>Нейронов в скрытом слое</label><div class="checks"><label><input type="checkbox" name="width" value="8" checked>8</label><label><input type="checkbox" name="width" value="16" checked>16</label><label><input type="checkbox" name="width" value="32" checked>32</label></div></div>
+<div style="margin-top:16px"><label for="restarts">Перезапуски на ширину</label><select id="restarts"><option>1</option><option>2</option><option selected>3</option></select></div>
+<div style="margin-top:16px"><label for="steps">Шагов обучения</label><input id="steps" type="number" min="25" max="2000" step="25" value="2000" required></div>
+<div class="notice" id="budget"></div><button class="full" id="start" type="submit" style="margin-top:18px">Запустить обучение</button>
+<p id="error" class="error" role="alert"></p></form><hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><p class="notice">1200 обучающих и 300 валидационных примеров. Итоговая тестовая выборка не используется.</p>
+</aside>
+<section class="right">
+<div class="metrics"><div class="panel metric"><small>Лучшая validation MSE</small><strong id="best">—</strong></div><div class="panel metric"><small>Ширина победителя</small><strong id="width">—</strong></div><div class="panel metric"><small>Кандидаты</small><strong id="count">0 / 9</strong></div></div>
+<div class="panel"><div class="row"><h2 style="margin:0">Ошибка валидации</h2><small id="active">Нет активного обучения</small></div><div class="progress" role="progressbar" aria-label="Прогресс" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="bar"></div></div><div class="row muted"><small id="updates">0 шагов</small><small id="percent">0%</small></div><canvas id="chart" class="chart" aria-label="График ошибки валидации"></canvas><p class="chart-note">Логарифмическая шкала MSE · текущий или последний кандидат</p></div>
+<div class="lower"><div class="panel"><div class="row"><h2 style="margin:0">Сравнение моделей</h2><a href="/api/export" class="link secondary small disabled" id="export" aria-disabled="true" tabindex="-1">JSON ↓</a></div><div class="tablewrap"><table><thead><tr><th>Ширина</th><th>Запуск</th><th>Параметры</th><th>MSE</th></tr></thead><tbody id="results"><tr><td colspan="4" style="text-align:left;color:var(--muted)">Запустите эксперимент</td></tr></tbody></table></div></div>
+<div class="panel"><h2>Проверка модели</h2><svg id="network" class="network" viewBox="0 0 300 110" role="img" aria-label="Упрощенная схема двух входов, скрытого слоя и выхода"></svg><form id="predict"><div class="predict"><div><label for="x1">x₁</label><input type="number" id="x1" value="0.5" min="-1" max="1" step="any" required></div><div><label for="x2">x₂</label><input type="number" id="x2" value="-0.7" min="-1" max="1" step="any" required></div></div><button class="full secondary" id="predictButton" disabled>Рассчитать</button></form><div class="prediction"><div><small>Предсказание</small><strong id="prediction">—</strong></div><div><small>Точное значение</small><strong id="target">—</strong></div></div><p class="notice" id="predictionNote">Доступно после обучения.</p></div></div>
+</section></div></main>
+<script>
+const $=id=>document.getElementById(id);
+let state={status:'idle'},busy=false;
+const fmt=x=>Number.isFinite(x)?x.toExponential(3):'—';
+function config(){return {seed:Number($('seed').value),widths:[...document.querySelectorAll('input[name=width]:checked')].map(e=>Number(e.value)),restarts:Number($('restarts').value),steps:Number($('steps').value)}}
+function budget(){const c=config();$('budget').textContent=(c.widths.length*c.restarts)+' кандидатов · '+(c.widths.length*c.restarts*c.steps).toLocaleString('ru')+' шагов';if(state.status==='idle')$('count').textContent='0 / '+(c.widths.length*c.restarts);}
+$('config').addEventListener('input',budget);
+async function request(path,data){const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await res.json();if(!res.ok)throw Error(result.error||'Ошибка сервера');return result;}
+function diagram(w){const s=$('network');s.replaceChildren();let hidden=Array.from({length:5},(_,i)=>13+i*21);function element(tag,a){let e=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v));s.append(e);return e}
+for(let y of [37,73])for(let h of hidden)element('line',{x1:38,y1:y,x2:150,y2:h,stroke:'#38536b','stroke-width':1});
+for(let h of hidden)element('line',{x1:150,y1:h,x2:262,y2:55,stroke:'#38536b','stroke-width':1});
+for(let y of [37,73])element('circle',{cx:38,cy:y,r:8,fill:'#8ebeff'});
+for(let h of hidden)element('circle',{cx:150,cy:h,r:6,fill:'#68e0b0'});
+element('circle',{cx:262,cy:55,r:9,fill:'#8ebeff'});
+let t=element('text',{x:150,y:108,'text-anchor':'middle',fill:'#91a7ba','font-size':10});t.textContent=w?w+' нейронов (условно)':'Схема сети';}
+function draw(){const canvas=$('chart'),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;canvas.width=Math.max(1,rect.width*dpr);canvas.height=Math.max(1,rect.height*dpr);const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);const W=rect.width,H=rect.height,L=66,R=12,T=10,B=25;const pts=state.history||[];ctx.font='11px system-ui';ctx.fillStyle='#93a6b8';ctx.strokeStyle='#293b4a';const maxStep=state.config?.steps||2000;let logs=pts.map(p=>Math.log10(Math.max(p.validation_mse,1e-16)));let lo=logs.length?Math.floor(Math.min(...logs))-0.1:-6,hi=logs.length?Math.ceil(Math.max(...logs))+0.1:0;for(let i=0;i<5;i++){let y=T+i*(H-T-B)/4,exp=hi-(hi-lo)*i/4;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(W-R,y);ctx.stroke();ctx.fillText(Math.pow(10,exp).toExponential(1),5,y+4)}
+for(let i=0;i<=4;i++){let x=L+i*(W-L-R)/4;ctx.fillText(String(Math.round(maxStep*i/4)),Math.min(x-5,W-35),H-6);}
+if(!pts.length){ctx.textAlign='center';ctx.fillText('Данные появятся после первых 25 шагов',W/2,H/2);return}
+ctx.strokeStyle='#68e0b0';ctx.lineWidth=2;ctx.beginPath();pts.forEach((p,i)=>{const x=L+p.step/maxStep*(W-L-R),y=T+(hi-logs[i])/(hi-lo)*(H-T-B);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();}
+function render(){
+let running=state.status==='running',complete=state.status==='completed';$('status').textContent=({idle:'Готов к запуску',running:'Обучение',completed:'Завершено',failed:'Ошибка'})[state.status]||'—';$('start').disabled=running||busy;
+document.querySelectorAll('#config input,#config select').forEach(e=>e.disabled=running||busy);
+$('predictButton').disabled=!complete;$('export').classList.toggle('disabled',!complete);$('export').setAttribute('aria-disabled',String(!complete));$('export').tabIndex=complete?0:-1;
+const w=state.winner;$('best').textContent=fmt(w?.validation_mse);$('width').textContent=w?w.width+' нейронов':'—';
+const total=state.config?state.config.widths.length*state.config.restarts:config().widths.length*config().restarts;$('count').textContent=(state.candidates?.length||0)+' / '+total;
+const pct=state.total_updates?Math.round(100*(state.completed_updates||0)/state.total_updates):0;
+$('bar').style.width=pct+'%';$('progress').setAttribute('aria-valuenow',pct);$('percent').textContent=pct+'%';$('updates').textContent=(state.completed_updates||0).toLocaleString('ru')+' шагов';
+$('active').textContent=state.active?state.active.width+' нейронов · запуск '+state.active.restart:complete?'Все кандидаты завершены':'Нет активного обучения';
+$('results').replaceChildren();const candidates=state.candidates||[];if(!candidates.length){let r=$('results').insertRow(),c=r.insertCell();c.colSpan=4;c.textContent='Пока нет результатов';}
+for(const c of candidates){let r=$('results').insertRow();if(w&&w.width===c.width&&w.restart===c.restart)r.className='best';[c.width,c.restart,c.parameters,fmt(c.validation_mse)].forEach(v=>r.insertCell().textContent=v)}
+if(state.status==='failed')$('error').textContent=state.error||'Ошибка обучения';diagram(w?.width);draw();}
+async function refresh(){try{const next=await request('/api/status');if(next.id!==state.id){$('prediction').textContent='—';$('target').textContent='—';$('predictionNote').textContent='Доступно после обучения.'}state=next;render()}catch(err){$('error').textContent='Нет связи с локальным сервером: '+err.message}}
+$('config').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;$('error').textContent='';render();try{await request('/api/start',config());await refresh()}catch(err){$('error').textContent=err.message}finally{busy=false;render()}});
+$('predict').addEventListener('submit',async e=>{e.preventDefault();try{const p=await request('/api/predict',{x1:Number($('x1').value),x2:Number($('x2').value)});$('prediction').textContent=p.prediction.toFixed(7);$('target').textContent=p.target.toFixed(7);$('predictionNote').textContent='Абсолютная ошибка: '+p.absolute_error.toExponential(3)}catch(err){$('predictionNote').textContent=err.message}});
+window.addEventListener('resize',draw);budget();diagram();refresh();setInterval(refresh,800);
+</script></body></html>
