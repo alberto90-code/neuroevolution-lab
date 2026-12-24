@@ -42,6 +42,13 @@ class AgentTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "allowed tool must be callable"):
             run_agent(ScriptedModel(["TOOL: echo | hi"]), "task", {"echo": None})
 
+    def test_blank_tool_name_is_invalid_even_if_registered(self):
+        calls = []
+        with self.assertRaisesRegex(ValueError, "tool is not explicitly allowed"):
+            run_agent(ScriptedModel(["TOOL:   | data", "FINAL: done"]), "task",
+                      {"": lambda arg: calls.append(arg) or "ok"})
+        self.assertEqual(calls, [])
+
     def test_budget(self):
         with self.assertRaises(RuntimeError):
             run_agent(ScriptedModel(["TOOL: echo | x"] * 3),
