@@ -52,7 +52,7 @@ def run_agent(model: Model, task: str, tools: dict[str, Callable[[str], str]],
         payload = response[len("TOOL:"):].strip()
         name, sep, argument = payload.partition("|")
         name = name.strip()
-        if not sep or name not in tools:
+        if not sep or not name or name not in tools:
             raise ValueError("tool is not explicitly allowed")
         if not callable(tools[name]):
             raise TypeError("allowed tool must be callable")
