@@ -140,12 +140,14 @@ class StudioTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 experiment.load_model("0" * 32)
             with patch("studio.engine.train_candidate", side_effect=AssertionError("unexpected training")):
-                experiment.load_model(first)
+                self.assertEqual(experiment.load_model(first),
+                                 {"id": first, "config": CONFIG})
                 self.assertEqual(experiment.snapshot(), first_state)
                 self.assertEqual(experiment.predict(inputs), first_prediction)
                 restored = Experiment(checkpoint, models)
                 self.assertEqual(restored.snapshot(), first_state)
-                restored.load_model(second)
+                self.assertEqual(restored.load_model(second),
+                                 {"id": second, "config": CONFIG | {"seed": 123}})
                 self.assertEqual(restored.snapshot(), second_state)
 
     def test_rename_and_delete_persist_without_recreating_deleted_model(self):
