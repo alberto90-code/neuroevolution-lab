@@ -45,6 +45,13 @@ button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:non
 <button class="secondary small" id="deleteModel" type="button" style="margin-top:10px">Удалить модель</button>
 </form>
 <p class="notice" id="libraryNote" role="status"></p>
+<details id="deletedModels">
+<summary>Недавно удалённые <span id="deletedCount"></span></summary>
+<label for="deletedModel" style="margin-top:10px">Удалённая модель</label>
+<select id="deletedModel"></select>
+<button class="secondary small" id="restoreModel" type="button" style="margin-top:10px">Восстановить модель</button>
+<p class="notice" id="restoreNote" role="status"></p>
+</details>
 </div>
 <div class="metrics"><div class="panel metric"><small>Лучшая validation MSE</small><strong id="best">—</strong></div><div class="panel metric"><small>Ширина победителя</small><strong id="width">—</strong></div><div class="panel metric"><small>Кандидаты</small><strong id="count">0 / 9</strong></div></div>
 <div class="panel"><div class="row"><h2 style="margin:0">Ошибка валидации</h2><small id="active">Нет активного обучения</small></div><div class="progress" role="progressbar" aria-label="Прогресс" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="bar"></div></div><div class="row muted"><small id="updates">0 шагов</small><small id="percent">0%</small></div><canvas id="chart" class="chart" aria-label="График ошибки валидации"></canvas><p class="chart-note">Логарифмическая шкала MSE · текущий или последний кандидат</p></div>
@@ -73,6 +80,9 @@ if(!pts.length){ctx.textAlign='center';ctx.fillText('Данные появятс
 ctx.strokeStyle='#68e0b0';ctx.lineWidth=2;ctx.beginPath();pts.forEach((p,i)=>{const x=L+p.step/maxStep*(W-L-R),y=T+(hi-logs[i])/(hi-lo)*(H-T-B);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();}
 function renderLibrary(){
 const blocked=busy||state.status==='running';
+const recoverable=!blocked&&!!$('deletedModel').value;
+$('deletedModel').disabled=!recoverable;
+$('restoreModel').disabled=!recoverable;
 const editable=!blocked&&!!$('savedModel').value;
 $('modelName').disabled=!editable;
 $('renameModel').disabled=!editable;
@@ -88,15 +98,22 @@ $('library').hidden=!library.enabled;
 const select=$('savedModel'),previous=select.value||state.id;
 select.replaceChildren();
 modelNames=new Map(library.models.map(model=>[model.id,model.name||'']));
-for(const model of library.models){
+const label=model=>{
 const active=model.id===state.id?' (активна)':'';
 const saved=new Date(model.saved_at*1000).toLocaleString('ru');
-const label=saved+' · seed '+model.seed+' · '+model.winner.width+' нейронов · MSE '+fmt(model.winner.validation_mse)+' · '+model.id.slice(0,8)+active;
-select.add(new Option(model.name?model.name+' · '+label:label,model.id));
-}
+const details=saved+' · seed '+model.seed+' · '+model.winner.width+' нейронов · MSE '+fmt(model.winner.validation_mse)+' · '+model.id.slice(0,8)+active;
+return model.name?model.name+' · '+details:details;
+};
+for(const model of library.models)select.add(new Option(label(model),model.id));
 if(!library.models.length)select.add(new Option('Пока нет сохранённых моделей',''));
 if(library.models.some(model=>model.id===previous))select.value=previous;
 if(select.value!==previous||!$('modelName').matches(':focus'))showModelName();
+const deleted=$('deletedModel'),priorDeleted=deleted.value;
+deleted.replaceChildren();
+for(const model of library.deleted)deleted.add(new Option(label(model),model.id));
+if(!library.deleted.length)deleted.add(new Option('Нет удалённых моделей',''));
+if(library.deleted.some(model=>model.id===priorDeleted))deleted.value=priorDeleted;
+$('deletedCount').textContent='('+library.deleted.length+')';
 renderLibrary();
 }
 function showModelName(){
@@ -104,17 +121,20 @@ $('modelName').value=modelNames.get($('savedModel').value)||'';
 }
 $('savedModel').addEventListener('change',()=>{showModelName();renderLibrary()});
 async function changeModel(action, fields, message){
-const id=$('savedModel').value;
+const restoring=action==='restore';
+const id=$(restoring?'deletedModel':'savedModel').value;
+const note=$(restoring?'restoreNote':'libraryNote');
 if(!id||busy||state.status==='running')return;
-busy=true;$('error').textContent='';$('libraryNote').textContent='';render();
+busy=true;$('error').textContent='';note.textContent='';render();
 try{
 await request('/api/models/'+action,{id,...fields});
 await refresh(true);
 showModelName();
-$('libraryNote').textContent=message;
-}catch(err){$('libraryNote').textContent=err.message}
+note.textContent=message;
+}catch(err){note.textContent=err.message}
 finally{busy=false;render()}
 }
+$('restoreModel').addEventListener('click',()=>changeModel('restore',{},'Модель восстановлена'));
 $('loadModel').addEventListener('click',()=>changeModel('load',{},'Модель загружена'));
 $('renameForm').addEventListener('submit',event=>{
 event.preventDefault();

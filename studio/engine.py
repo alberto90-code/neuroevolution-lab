@@ -88,9 +88,13 @@ class Experiment:
 
     def models(self):
         if self.models_dir is None:
-            return {"enabled": False, "models": []}
+            return {"enabled": False, "models": [], "deleted": []}
+        return {"enabled": True, "models": self._list_models(self.models_dir),
+                "deleted": self._list_models(self.models_dir / ".deleted")}
+
+    def _list_models(self, directory):
         models = []
-        for path in self.models_dir.glob("*.json"):
+        for path in directory.glob("*.json"):
             try:
                 self._model_path(path.stem)
                 state, _ = self._read_model(path)
@@ -101,7 +105,7 @@ class Experiment:
             except (OSError, ValueError):
                 continue
         models.sort(key=lambda model: (model["saved_at"], model["id"]), reverse=True)
-        return {"enabled": True, "models": models}
+        return models
 
     def load_model(self, model_id):
         with self.lock:
@@ -137,6 +141,22 @@ class Experiment:
             path.replace(deleted)
             if self.state.get("id") == model_id:
                 self.state, self.weights = {"status": "idle"}, None
+            return {"id": model_id}
+
+    def restore_model(self, model_id):
+        with self.lock:
+            self._require_idle_library()
+            path = self._model_path(model_id)
+            deleted = self._deleted_path(path)
+            self._read_model(deleted)
+            if path.exists():
+                raise RuntimeError("A model with this ID already exists")
+            active = read_checkpoint(self.state_file, Config.parse)
+            if active is not None and active[0]["id"] == model_id:
+                # The deleted archive already holds these weights. Clear the
+                # stale selection so restoring alone does not activate it.
+                self.state_file.unlink()
+            deleted.replace(path)
             return {"id": model_id}
 
     def start(self, config):

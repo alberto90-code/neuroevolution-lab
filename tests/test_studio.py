@@ -172,10 +172,16 @@ class StudioTests(unittest.TestCase):
                 reopened.load_model(model)
             archived = models / ".deleted" / f"{model}.json"
             self.assertTrue(archived.is_file())
-            archived.replace(models / archived.name)
+            self.assertEqual(reopened.models()["deleted"][0]["id"], model)
+            reopened.restore_model(model)
+            self.assertFalse(archived.exists())
+            self.assertEqual(reopened.models()["deleted"], [])
             restored = Experiment(checkpoint, models)
-            self.assertEqual(restored.snapshot(), completed)
+            self.assertEqual(restored.snapshot(), {"status": "idle"})
             self.assertEqual(restored.models()["models"][0]["name"], "Опыт 42")
+            restored.load_model(model)
+            self.assertEqual(restored.snapshot(), completed)
+            self.assertEqual(Experiment(checkpoint, models).snapshot(), completed)
 
     def test_http_lifecycle_and_origin(self):
         with StudioServer(0) as server:

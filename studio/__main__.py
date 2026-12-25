@@ -66,7 +66,8 @@ class Handler(BaseHTTPRequestHandler):
         experiment = self.server.experiment
         actions = {"/api/models/load": (experiment.load_model, {"id"}),
                    "/api/models/rename": (experiment.rename_model, {"id", "name"}),
-                   "/api/models/delete": (experiment.delete_model, {"id"})}
+                   "/api/models/delete": (experiment.delete_model, {"id"}),
+                   "/api/models/restore": (experiment.restore_model, {"id"})}
         if self.path not in ("/api/start", "/api/predict") and self.path not in actions:
             return self._json(404, {"error": "Not found"})
         try:
