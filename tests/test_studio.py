@@ -148,6 +148,35 @@ class StudioTests(unittest.TestCase):
                 restored.load_model(second)
                 self.assertEqual(restored.snapshot(), second_state)
 
+    def test_rename_and_delete_persist_without_recreating_deleted_model(self):
+        with TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "studio.json"
+            models = Path(directory) / "models"
+            experiment = Experiment(checkpoint, models)
+            model = experiment.start(Config.parse(CONFIG))
+            completed = wait_for(experiment)
+            self.assertEqual(completed["status"], "completed", completed)
+            prior = experiment.models()["models"][0]
+            with self.assertRaises(ValueError):
+                experiment.rename_model(model, "  ")
+            experiment.rename_model(model, "  Опыт 42  ")
+            reopened = Experiment(checkpoint, models)
+            renamed = reopened.models()["models"][0]
+            self.assertEqual(renamed, prior | {"name": "Опыт 42"})
+            self.assertEqual(reopened.snapshot(), completed)
+            reopened.delete_model(model)
+            self.assertEqual(reopened.snapshot(), {"status": "idle"})
+            self.assertEqual(reopened.models()["models"], [])
+            self.assertEqual(Experiment(checkpoint, models).snapshot(), {"status": "idle"})
+            with self.assertRaises(FileNotFoundError):
+                reopened.load_model(model)
+            archived = models / ".deleted" / f"{model}.json"
+            self.assertTrue(archived.is_file())
+            archived.replace(models / archived.name)
+            restored = Experiment(checkpoint, models)
+            self.assertEqual(restored.snapshot(), completed)
+            self.assertEqual(restored.models()["models"][0]["name"], "Опыт 42")
+
     def test_http_lifecycle_and_origin(self):
         with StudioServer(0) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

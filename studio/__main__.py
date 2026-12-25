@@ -63,7 +63,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._trusted():
             return self._json(403, {"error": "Local origin required"})
-        if self.path not in ("/api/start", "/api/predict", "/api/models/load"):
+        experiment = self.server.experiment
+        actions = {"/api/models/load": (experiment.load_model, {"id"}),
+                   "/api/models/rename": (experiment.rename_model, {"id", "name"}),
+                   "/api/models/delete": (experiment.delete_model, {"id"})}
+        if self.path not in ("/api/start", "/api/predict") and self.path not in actions:
             return self._json(404, {"error": "Not found"})
         try:
             if self.headers.get_content_type() != "application/json":
@@ -74,10 +78,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(n))
             if self.path == "/api/start":
                 self._json(202, {"id": self.server.experiment.start(Config.parse(data))})
-            elif self.path == "/api/models/load":
-                if not isinstance(data, dict) or set(data) != {"id"}:
-                    raise ValueError("Provide a model ID")
-                self._json(200, self.server.experiment.load_model(data["id"]))
+            elif self.path in actions:
+                action, fields = actions[self.path]
+                if not isinstance(data, dict) or set(data) != fields:
+                    raise ValueError("Invalid model request")
+                args = (data["id"], data["name"]) if "name" in fields else (data["id"],)
+                self._json(200, action(*args))
             else:
                 self._json(200, self.server.experiment.predict(data))
         except (ValueError, UnicodeError) as exc:

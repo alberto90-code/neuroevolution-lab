@@ -40,6 +40,11 @@ saved model restores its results and makes it the active model after a restart.
 Previous models remain in the library. Model switching is unavailable during
 training.
 
+Use **Название модели** to rename a saved model, or **Удалить модель** to
+remove it from the list. Deleting the active model clears its selection.
+Deleted checkpoints are moved to `.deleted` inside the model directory. With
+Studio stopped, move a checkpoint back to the library directory to restore it.
+
 Studio uses the same NumPy training kernel as `train.py`. Its independent
 experiments use 1200 training and 300 validation examples and never compute
 held-out test metrics. The original CLI benchmark continues to use its original

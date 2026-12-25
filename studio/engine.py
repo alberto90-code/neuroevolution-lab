@@ -55,16 +55,36 @@ class Experiment:
         if self.state_file is not None:
             restored = read_checkpoint(self.state_file, Config.parse)
             if restored is not None:
-                self.state, self.weights = restored
+                state, weights = restored
                 if self.models_dir is not None:
-                    archived = self._model_path(self.state["id"])
+                    archived = self._model_path(state["id"])
+                    if self._deleted_path(archived).exists():
+                        return
                     if not archived.exists():
-                        write_checkpoint(archived, self.state, self.weights)
+                        write_checkpoint(archived, state, weights)
+                self.state, self.weights = state, weights
 
     def _model_path(self, model_id):
+        if self.models_dir is None:
+            raise RuntimeError("Model library is disabled")
         if not isinstance(model_id, str) or re.fullmatch(r"[a-f0-9]{32}", model_id) is None:
             raise ValueError("Invalid model ID")
         return self.models_dir / f"{model_id}.json"
+
+    def _deleted_path(self, path):
+        return self.models_dir / ".deleted" / path.name
+
+    def _read_model(self, path):
+        restored = read_checkpoint(path, Config.parse)
+        if restored is None:
+            raise FileNotFoundError("Saved model not found")
+        if restored[0]["id"] != path.stem:
+            raise ValueError("Checkpoint does not match the model ID")
+        return restored
+
+    def _require_idle_library(self):
+        if self.state["status"] == "running":
+            raise RuntimeError("Training is already running")
 
     def models(self):
         if self.models_dir is None:
@@ -73,32 +93,50 @@ class Experiment:
         for path in self.models_dir.glob("*.json"):
             try:
                 self._model_path(path.stem)
-                restored = read_checkpoint(path, Config.parse)
-                if restored is None or restored[0]["id"] != path.stem:
-                    continue
-                state = restored[0]
+                state, _ = self._read_model(path)
                 models.append({"id": path.stem, "seed": state["config"]["seed"],
                                "steps": state["total_updates"], "winner": state["winner"],
-                               "saved_at": path.stat().st_mtime})
+                               "name": state.get("model_name"),
+                               "saved_at": state.get("model_saved_at", path.stat().st_mtime)})
             except (OSError, ValueError):
                 continue
         models.sort(key=lambda model: (model["saved_at"], model["id"]), reverse=True)
         return {"enabled": True, "models": models}
 
     def load_model(self, model_id):
-        if self.models_dir is None:
-            raise RuntimeError("Model library is disabled")
         with self.lock:
-            if self.state["status"] == "running":
-                raise RuntimeError("Training is already running")
-            restored = read_checkpoint(self._model_path(model_id), Config.parse)
-            if restored is None:
-                raise FileNotFoundError("Saved model not found")
-            state, weights = restored
-            if state["id"] != model_id:
-                raise ValueError("Checkpoint does not match the model ID")
+            self._require_idle_library()
+            state, weights = self._read_model(self._model_path(model_id))
+            state.pop("model_name", None)
+            state.pop("model_saved_at", None)
             write_checkpoint(self.state_file, state, weights)
             self.state, self.weights = state, weights
+            return {"id": model_id}
+
+    def rename_model(self, model_id, name):
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or not name.strip().isprintable():
+            raise ValueError("Enter a name of 1 to 80 printable characters")
+        with self.lock:
+            self._require_idle_library()
+            path = self._model_path(model_id)
+            state, weights = self._read_model(path)
+            state.setdefault("model_saved_at", path.stat().st_mtime)
+            state["model_name"] = name.strip()
+            write_checkpoint(path, state, weights)
+            return {"id": model_id, "name": state["model_name"]}
+
+    def delete_model(self, model_id):
+        with self.lock:
+            self._require_idle_library()
+            path = self._model_path(model_id)
+            self._read_model(path)
+            deleted = self._deleted_path(path)
+            deleted.parent.mkdir(mode=0o700, exist_ok=True)
+            if deleted.exists():
+                raise RuntimeError("A deleted copy already exists")
+            path.replace(deleted)
+            if self.state.get("id") == model_id:
+                self.state, self.weights = {"status": "idle"}, None
             return {"id": model_id}
 
     def start(self, config):
