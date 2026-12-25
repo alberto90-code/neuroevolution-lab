@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import math
 import platform
+import re
 from pathlib import Path
 import threading
 import uuid
@@ -39,15 +40,66 @@ class Config:
 
 class Experiment:
     """One bounded job at a time; no held-out test data is created or read."""
-    def __init__(self, state_file=None):
+    def __init__(self, state_file=None, models_dir=None):
         self.lock = threading.Lock()
         self.state = {"status": "idle"}
         self.weights = None
         self.state_file = Path(state_file) if state_file is not None else None
+        self.models_dir = Path(models_dir) if models_dir is not None else None
+        if self.models_dir is not None:
+            if self.state_file is None:
+                raise ValueError("--models-dir requires --state-file")
+            if self.models_dir.resolve() == self.state_file.parent.resolve():
+                raise ValueError("Use a separate directory for the model library")
+            self.models_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.state_file is not None:
             restored = read_checkpoint(self.state_file, Config.parse)
             if restored is not None:
                 self.state, self.weights = restored
+                if self.models_dir is not None:
+                    archived = self._model_path(self.state["id"])
+                    if not archived.exists():
+                        write_checkpoint(archived, self.state, self.weights)
+
+    def _model_path(self, model_id):
+        if not isinstance(model_id, str) or re.fullmatch(r"[a-f0-9]{32}", model_id) is None:
+            raise ValueError("Invalid model ID")
+        return self.models_dir / f"{model_id}.json"
+
+    def models(self):
+        if self.models_dir is None:
+            return {"enabled": False, "models": []}
+        models = []
+        for path in self.models_dir.glob("*.json"):
+            try:
+                self._model_path(path.stem)
+                restored = read_checkpoint(path, Config.parse)
+                if restored is None or restored[0]["id"] != path.stem:
+                    continue
+                state = restored[0]
+                models.append({"id": path.stem, "seed": state["config"]["seed"],
+                               "steps": state["total_updates"], "winner": state["winner"],
+                               "saved_at": path.stat().st_mtime})
+            except (OSError, ValueError):
+                continue
+        models.sort(key=lambda model: (model["saved_at"], model["id"]), reverse=True)
+        return {"enabled": True, "models": models}
+
+    def load_model(self, model_id):
+        if self.models_dir is None:
+            raise RuntimeError("Model library is disabled")
+        with self.lock:
+            if self.state["status"] == "running":
+                raise RuntimeError("Training is already running")
+            restored = read_checkpoint(self._model_path(model_id), Config.parse)
+            if restored is None:
+                raise FileNotFoundError("Saved model not found")
+            state, weights = restored
+            if state["id"] != model_id:
+                raise ValueError("Checkpoint does not match the model ID")
+            write_checkpoint(self.state_file, state, weights)
+            self.state, self.weights = state, weights
+            return {"id": model_id}
 
     def start(self, config):
         with self.lock:
@@ -110,6 +162,8 @@ class Experiment:
                             self.weights = [p.copy() for p in weights]
             completed_state = self.snapshot()
             completed_state.update(status="completed", active=None)
+            if self.models_dir is not None:
+                write_checkpoint(self._model_path(completed_state["id"]), completed_state, self.weights)
             if self.state_file is not None:
                 write_checkpoint(self.state_file, completed_state, self.weights)
             with self.lock:

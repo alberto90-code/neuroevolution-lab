@@ -119,6 +119,35 @@ class StudioTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Non-finite"):
                 Experiment(checkpoint)
 
+    def test_library_migrates_saves_and_switches_without_training(self):
+        with TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "studio.json"
+            models = Path(directory) / "models"
+            legacy = Experiment(checkpoint)
+            first = legacy.start(Config.parse(CONFIG))
+            first_state = wait_for(legacy)
+            inputs = {"x1": 0.5, "x2": -0.5}
+            first_prediction = legacy.predict(inputs)
+
+            experiment = Experiment(checkpoint, models)
+            self.assertEqual([row["id"] for row in experiment.models()["models"]], [first])
+            second = experiment.start(Config.parse(CONFIG | {"seed": 123}))
+            second_state = wait_for(experiment)
+            self.assertNotEqual(first_prediction, experiment.predict(inputs))
+            self.assertEqual({row["id"] for row in experiment.models()["models"]}, {first, second})
+            with self.assertRaises(ValueError):
+                experiment.load_model("../studio")
+            with self.assertRaises(FileNotFoundError):
+                experiment.load_model("0" * 32)
+            with patch("studio.engine.train_candidate", side_effect=AssertionError("unexpected training")):
+                experiment.load_model(first)
+                self.assertEqual(experiment.snapshot(), first_state)
+                self.assertEqual(experiment.predict(inputs), first_prediction)
+                restored = Experiment(checkpoint, models)
+                self.assertEqual(restored.snapshot(), first_state)
+                restored.load_model(second)
+                self.assertEqual(restored.snapshot(), second_state)
+
     def test_http_lifecycle_and_origin(self):
         with StudioServer(0) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

@@ -16,8 +16,8 @@ HTML = Path(__file__).with_name("index.html")
 class StudioServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port=8765, state_file=None):
-        self.experiment = Experiment(state_file)
+    def __init__(self, port=8765, state_file=None, models_dir=None):
+        self.experiment = Experiment(state_file, models_dir)
         super().__init__(("127.0.0.1", port), Handler)
 
 
@@ -51,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, HTML.read_bytes(), "text/html; charset=utf-8")
         if self.path == "/api/status":
             return self._json(200, self.server.experiment.snapshot())
+        if self.path == "/api/models":
+            return self._json(200, self.server.experiment.models())
         if self.path == "/api/export":
             state = self.server.experiment.snapshot()
             if state["status"] != "completed":
@@ -61,7 +63,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._trusted():
             return self._json(403, {"error": "Local origin required"})
-        if self.path not in ("/api/start", "/api/predict"):
+        if self.path not in ("/api/start", "/api/predict", "/api/models/load"):
             return self._json(404, {"error": "Not found"})
         try:
             if self.headers.get_content_type() != "application/json":
@@ -72,10 +74,18 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(n))
             if self.path == "/api/start":
                 self._json(202, {"id": self.server.experiment.start(Config.parse(data))})
+            elif self.path == "/api/models/load":
+                if not isinstance(data, dict) or set(data) != {"id"}:
+                    raise ValueError("Provide a model ID")
+                self._json(200, self.server.experiment.load_model(data["id"]))
             else:
                 self._json(200, self.server.experiment.predict(data))
         except (ValueError, UnicodeError) as exc:
             self._json(400, {"error": str(exc)[:300]})
+        except FileNotFoundError:
+            self._json(404, {"error": "Saved model not found"})
+        except OSError:
+            self._json(500, {"error": "Could not read or save the model"})
         except RuntimeError as exc:
             self._json(409, {"error": str(exc)})
 
@@ -87,9 +97,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--state-file", type=Path, help="Save and reload the last completed run")
+    parser.add_argument("--models-dir", type=Path, help="Keep a browser-selectable library of completed runs")
     args = parser.parse_args()
     try:
-        studio = StudioServer(args.port, args.state_file)
+        studio = StudioServer(args.port, args.state_file, args.models_dir)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     with studio as server:
