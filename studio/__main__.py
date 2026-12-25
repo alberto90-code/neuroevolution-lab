@@ -16,8 +16,8 @@ HTML = Path(__file__).with_name("index.html")
 class StudioServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port=8765):
-        self.experiment = Experiment()
+    def __init__(self, port=8765, state_file=None):
+        self.experiment = Experiment(state_file)
         super().__init__(("127.0.0.1", port), Handler)
 
 
@@ -86,8 +86,13 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--state-file", type=Path, help="Save and reload the last completed run")
     args = parser.parse_args()
-    with StudioServer(args.port) as server:
+    try:
+        studio = StudioServer(args.port, args.state_file)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    with studio as server:
         print(f"NeuroEvolution Studio: http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

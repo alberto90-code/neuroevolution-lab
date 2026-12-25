@@ -2,10 +2,12 @@
 from dataclasses import dataclass
 import math
 import platform
+from pathlib import Path
 import threading
 import uuid
 import numpy as np
 from neuroevolution_ai.training import train_candidate
+from studio.checkpoint import read_checkpoint, write_checkpoint
 
 WIDTHS = (8, 16, 32)
 
@@ -37,10 +39,15 @@ class Config:
 
 class Experiment:
     """One bounded job at a time; no held-out test data is created or read."""
-    def __init__(self):
+    def __init__(self, state_file=None):
         self.lock = threading.Lock()
         self.state = {"status": "idle"}
         self.weights = None
+        self.state_file = Path(state_file) if state_file is not None else None
+        if self.state_file is not None:
+            restored = read_checkpoint(self.state_file, Config.parse)
+            if restored is not None:
+                self.state, self.weights = restored
 
     def start(self, config):
         with self.lock:
@@ -101,9 +108,12 @@ class Experiment:
                         if winner is None or val < winner["validation_mse"]:
                             self.state["winner"] = candidate.copy()
                             self.weights = [p.copy() for p in weights]
+            completed_state = self.snapshot()
+            completed_state.update(status="completed", active=None)
+            if self.state_file is not None:
+                write_checkpoint(self.state_file, completed_state, self.weights)
             with self.lock:
-                self.state["status"] = "completed"
-                self.state["active"] = None
+                self.state = completed_state
         except Exception as exc:
             with self.lock:
                 self.state["status"] = "failed"
@@ -121,6 +131,8 @@ class Experiment:
                 raise RuntimeError("Complete training first")
             W1, b1, W2, b2 = self.weights
             prediction = float((np.tanh(np.array([values]) @ W1 + b1) @ W2 + b2)[0, 0])
+        if not math.isfinite(prediction):
+            raise RuntimeError("Model produced a non-finite prediction")
         target = float(values[0] * values[1])
         return {"prediction": prediction, "target": target,
                 "absolute_error": abs(prediction - target)}

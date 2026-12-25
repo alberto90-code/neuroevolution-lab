@@ -1,8 +1,11 @@
 """Small, offline integration tests for Studio and its shared trainer."""
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -68,6 +71,53 @@ class StudioTests(unittest.TestCase):
         y = np.zeros((2, 1))
         with self.assertRaises(ValueError):
             train_candidate(8, 0, seed=42, Xtr=X, ytr=y, Xv=X, yv=y, steps=1)
+
+    def test_checkpoint_round_trip_preserves_predictions(self):
+        with TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "studio.json"
+            with StudioServer(0, checkpoint) as server:
+                self.assertEqual(server.experiment.snapshot(), {"status": "idle"})
+                server.experiment.start(Config.parse(CONFIG))
+                expected = wait_for(server.experiment)
+                self.assertEqual(expected["status"], "completed", expected)
+                inputs = {"x1": 0.5, "x2": -0.5}
+                prediction = server.experiment.predict(inputs)
+
+            with StudioServer(0, checkpoint) as restored:
+                self.assertEqual(restored.experiment.snapshot(), expected)
+                self.assertEqual(restored.experiment.predict(inputs), prediction)
+
+    def test_failed_checkpoint_replacement_preserves_previous_run(self):
+        with TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "studio.json"
+            experiment = Experiment(checkpoint)
+            experiment.start(Config.parse(CONFIG))
+            completed = wait_for(experiment)
+            self.assertEqual(completed["status"], "completed", completed)
+            original = checkpoint.read_bytes()
+            with patch("studio.checkpoint.os.replace", side_effect=OSError("could not save")):
+                experiment.start(Config.parse(CONFIG | {"seed": 123}))
+                failed = wait_for(experiment)
+            self.assertEqual(failed["status"], "failed", failed)
+            self.assertEqual(checkpoint.read_bytes(), original)
+            self.assertEqual(list(checkpoint.parent.iterdir()), [checkpoint])
+            self.assertEqual(Experiment(checkpoint).snapshot(), completed)
+
+    def test_checkpoint_rejects_bad_version_and_nonfinite_weights(self):
+        with TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "studio.json"
+            experiment = Experiment(checkpoint)
+            experiment.start(Config.parse(CONFIG))
+            completed = wait_for(experiment)
+            self.assertEqual(completed["status"], "completed", completed)
+            original = json.loads(checkpoint.read_text())
+            checkpoint.write_text(json.dumps(original | {"version": 999}))
+            with self.assertRaisesRegex(ValueError, "version"):
+                Experiment(checkpoint)
+            original["weights"][0][0][0] = float("inf")
+            checkpoint.write_text(json.dumps(original))
+            with self.assertRaisesRegex(ValueError, "Non-finite"):
+                Experiment(checkpoint)
 
     def test_http_lifecycle_and_origin(self):
         with StudioServer(0) as server:
