@@ -28,6 +28,18 @@ interrupted or failed run leaves the previous checkpoint available for restart.
 The checkpoint includes the winner's weights. The browser's JSON export
 continues to contain experiment metrics only.
 
+Pass a separate model library directory to keep the winning model of each
+completed experiment and select it from **Сохранённые модели** in the browser:
+
+```bash
+python -m studio --state-file ./studio-checkpoint.json --models-dir ./studio-models
+```
+
+Studio adds an existing checkpoint to the library on first launch. Selecting a
+saved model restores its results and makes it the active model after a restart.
+Previous models remain in the library. Model switching is unavailable during
+training.
+
 Studio uses the same NumPy training kernel as `train.py`. Its independent
 experiments use 1200 training and 300 validation examples and never compute
 held-out test metrics. The original CLI benchmark continues to use its original
