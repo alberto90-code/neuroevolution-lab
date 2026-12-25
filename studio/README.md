@@ -15,7 +15,18 @@ Use `python -m studio --port 8766` if needed.
 Select a seed, widths, restarts and steps, start training, compare validation MSE
 and inspect a model's prediction for two inputs. The JSON export contains the
 configuration, versions, validation scores and last candidate's progress. The
-model stays in memory; this prototype does not save weights or reload results.
+model stays in memory by default. To save and reload the last completed run,
+pass a path in an existing directory:
+
+```bash
+python -m studio --state-file ./studio-checkpoint.json
+```
+
+On restart, use the same path to restore validation results and predictions
+without retraining. A new successful run replaces the file atomically. An
+interrupted or failed run leaves the previous checkpoint available for restart.
+The checkpoint includes the winner's weights. The browser's JSON export
+continues to contain experiment metrics only.
 
 Studio uses the same NumPy training kernel as `train.py`. Its independent
 experiments use 1200 training and 300 validation examples and never compute
