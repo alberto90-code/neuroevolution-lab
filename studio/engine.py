@@ -115,7 +115,7 @@ class Experiment:
             state.pop("model_saved_at", None)
             write_checkpoint(self.state_file, state, weights)
             self.state, self.weights = state, weights
-            return {"id": model_id}
+            return {"id": model_id, "config": state["config"]}
 
     def rename_model(self, model_id, name):
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or not name.strip().isprintable():

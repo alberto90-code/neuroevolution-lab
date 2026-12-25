@@ -60,12 +60,21 @@ button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:non
 </section></div></main>
 <script>
 const $=id=>document.getElementById(id);
-let modelNames=new Map();
+let modelNames=new Map(),initialConfig=true,configEdited=false;
 let state={status:'idle'},busy=false,refreshVersion=0,libraryVersion=0;
 const fmt=x=>Number.isFinite(x)?x.toExponential(3):'—';
 function config(){return {seed:Number($('seed').value),widths:[...document.querySelectorAll('input[name=width]:checked')].map(e=>Number(e.value)),restarts:Number($('restarts').value),steps:Number($('steps').value)}}
 function budget(){const c=config();$('budget').textContent=(c.widths.length*c.restarts)+' кандидатов · '+(c.widths.length*c.restarts*c.steps).toLocaleString('ru')+' шагов';if(state.status==='idle')$('count').textContent='0 / '+(c.widths.length*c.restarts);}
-$('config').addEventListener('input',budget);
+function applyConfig(saved){
+$('seed').value=saved.seed;
+$('steps').value=saved.steps;
+$('restarts').value=saved.restarts;
+for(const checkbox of document.querySelectorAll('input[name=width]')){
+checkbox.checked=saved.widths.includes(Number(checkbox.value));
+}
+budget();
+}
+$('config').addEventListener('input',()=>{configEdited=true;budget()});
 async function request(path,data){const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await res.json();if(!res.ok)throw Error(result.error||'Ошибка сервера');return result;}
 function diagram(w){const s=$('network');s.replaceChildren();let hidden=Array.from({length:5},(_,i)=>13+i*21);function element(tag,a){let e=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v));s.append(e);return e}
 for(let y of [37,73])for(let h of hidden)element('line',{x1:38,y1:y,x2:150,y2:h,stroke:'#38536b','stroke-width':1});
@@ -127,7 +136,8 @@ const note=$(restoring?'restoreNote':'libraryNote');
 if(!id||busy||state.status==='running')return;
 busy=true;$('error').textContent='';note.textContent='';render();
 try{
-await request('/api/models/'+action,{id,...fields});
+const result=await request('/api/models/'+action,{id,...fields});
+if(action==='load')applyConfig(result.config);
 await refresh(true);
 showModelName();
 note.textContent=message;
@@ -163,6 +173,8 @@ const version=++refreshVersion;
 try{
 const next=await request('/api/status');
 if(version!==refreshVersion)return;
+if(initialConfig&&!configEdited&&next.config)applyConfig(next.config);
+initialConfig=false;
 const changed=next.id!==state.id;
 const updateLibrary=forceLibrary||changed||next.status!==state.status||version===1;
 if(changed){$('prediction').textContent='—';$('target').textContent='—';$('predictionNote').textContent=next.status==='completed'?'Введите значения и нажмите «Рассчитать».':'Доступно после обучения.'}
