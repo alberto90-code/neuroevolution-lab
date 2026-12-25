@@ -8,7 +8,9 @@ import threading
 import uuid
 import numpy as np
 from neuroevolution_ai.training import train_candidate
-from studio.checkpoint import read_checkpoint, write_checkpoint
+from studio.checkpoint import (
+    checkpoint_document, decode_checkpoint, read_checkpoint, valid_model_name, write_checkpoint,
+)
 
 WIDTHS = (8, 16, 32)
 
@@ -118,7 +120,7 @@ class Experiment:
             return {"id": model_id, "config": state["config"]}
 
     def rename_model(self, model_id, name):
-        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or not name.strip().isprintable():
+        if not valid_model_name(name):
             raise ValueError("Enter a name of 1 to 80 printable characters")
         with self.lock:
             self._require_idle_library()
@@ -157,6 +159,24 @@ class Experiment:
                 # stale selection so restoring alone does not activate it.
                 self.state_file.unlink()
             deleted.replace(path)
+            return {"id": model_id}
+
+    def export_model(self, model_id):
+        with self.lock:
+            path = self._model_path(model_id)
+            state, weights = self._read_model(path)
+            state.setdefault("model_saved_at", path.stat().st_mtime)
+            return checkpoint_document(state, weights)
+
+    def import_model(self, raw):
+        state, weights = decode_checkpoint(raw, Config.parse)
+        with self.lock:
+            self._require_idle_library()
+            model_id = state["id"]
+            path = self._model_path(model_id)
+            if path.exists() or self._deleted_path(path).exists():
+                raise RuntimeError("Model already exists in the library or Recently Deleted")
+            write_checkpoint(path, state, weights)
             return {"id": model_id}
 
     def start(self, config):

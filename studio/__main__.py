@@ -4,10 +4,12 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 # Configure before loading NumPy; keep the existing benchmark unaffected.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_CORETYPE", "Haswell")
+from studio.checkpoint import MAX_BYTES
 from studio.engine import Config, Experiment
 
 HTML = Path(__file__).with_name("index.html")
@@ -53,6 +55,25 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.server.experiment.snapshot())
         if self.path == "/api/models":
             return self._json(200, self.server.experiment.models())
+        path, _, query = self.path.partition("?")
+        if path == "/api/models/export":
+            values = parse_qs(query)
+            if set(values) != {"id"} or len(values["id"]) != 1:
+                return self._json(400, {"error": "Provide a model ID"})
+            model_id = values["id"][0]
+            try:
+                document = self.server.experiment.export_model(model_id)
+            except ValueError as exc:
+                return self._json(400, {"error": str(exc)[:300]})
+            except FileNotFoundError:
+                return self._json(404, {"error": "Saved model not found"})
+            except OSError:
+                return self._json(500, {"error": "Could not read the model"})
+            except RuntimeError as exc:
+                return self._json(409, {"error": str(exc)})
+            return self._json(200, document, {
+                "Content-Disposition": f'attachment; filename="studio-model-{model_id}.json"'
+            })
         if self.path == "/api/export":
             state = self.server.experiment.snapshot()
             if state["status"] != "completed":
@@ -68,15 +89,19 @@ class Handler(BaseHTTPRequestHandler):
                    "/api/models/rename": (experiment.rename_model, {"id", "name"}),
                    "/api/models/delete": (experiment.delete_model, {"id"}),
                    "/api/models/restore": (experiment.restore_model, {"id"})}
-        if self.path not in ("/api/start", "/api/predict") and self.path not in actions:
+        if self.path not in ("/api/start", "/api/predict", "/api/models/import") and self.path not in actions:
             return self._json(404, {"error": "Not found"})
         try:
             if self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected application/json")
             n = int(self.headers.get("Content-Length", "0"))
-            if not 0 < n <= 4096:
+            importing = self.path == "/api/models/import"
+            if not 0 < n <= (MAX_BYTES if importing else 4096):
                 raise ValueError("Invalid request size")
-            data = json.loads(self.rfile.read(n))
+            raw = self.rfile.read(n)
+            if importing:
+                return self._json(201, experiment.import_model(raw))
+            data = json.loads(raw)
             if self.path == "/api/start":
                 self._json(202, {"id": self.server.experiment.start(Config.parse(data))})
             elif self.path in actions:

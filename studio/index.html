@@ -44,6 +44,12 @@ button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:non
 <button class="secondary small" id="renameModel" type="submit" style="margin-top:10px">Сохранить название</button>
 <button class="secondary small" id="deleteModel" type="button" style="margin-top:10px">Удалить модель</button>
 </form>
+<a class="link secondary small disabled" id="downloadModel" aria-disabled="true" tabindex="-1">Скачать модель JSON</a>
+<form id="importModelForm" style="margin-top:12px">
+<label for="modelFile">Файл модели JSON</label>
+<input id="modelFile" type="file" accept=".json,application/json" required>
+<button class="secondary small" id="importModel" type="submit">Импортировать модель</button>
+</form>
 <p class="notice" id="libraryNote" role="status"></p>
 <details id="deletedModels">
 <summary>Недавно удалённые <span id="deletedCount"></span></summary>
@@ -97,6 +103,15 @@ $('modelName').disabled=!editable;
 $('renameModel').disabled=!editable;
 $('deleteModel').disabled=!editable;
 $('savedModel').disabled=blocked||!$('savedModel').value;
+const download=$('downloadModel');
+const hasModel=!!$('savedModel').value;
+download.classList.toggle('disabled',!hasModel);
+download.setAttribute('aria-disabled',String(!hasModel));
+download.tabIndex=hasModel?0:-1;
+if(hasModel)download.href='/api/models/export?id='+encodeURIComponent($('savedModel').value);
+else download.removeAttribute('href');
+$('modelFile').disabled=blocked;
+$('importModel').disabled=blocked||!$('modelFile').files.length;
 $('loadModel').disabled=blocked||!$('savedModel').value||$('savedModel').value===state.id;
 }
 async function refreshLibrary(){
@@ -154,6 +169,26 @@ $('deleteModel').addEventListener('click',()=>{
 if(confirm('Убрать выбранную модель из библиотеки?')){
 changeModel('delete',{},'Модель удалена из библиотеки');
 }
+});
+$('modelFile').addEventListener('change',renderLibrary);
+$('importModelForm').addEventListener('submit',async event=>{
+event.preventDefault();
+const file=$('modelFile').files[0];
+if(!file||busy||state.status==='running')return;
+const note=$('libraryNote');
+if(file.size>65536){note.textContent='Файл больше 64 КБ';return}
+busy=true;note.textContent='';render();
+try{
+const response=await fetch('/api/models/import',{method:'POST',
+headers:{'Content-Type':'application/json'},body:file});
+const result=await response.json();
+if(!response.ok)throw Error(result.error||'Ошибка импорта');
+await refreshLibrary();
+$('savedModel').value=result.id;showModelName();
+$('modelFile').value='';
+note.textContent='Модель импортирована. Нажмите «Загрузить модель».';
+}catch(err){note.textContent=err.message}
+finally{busy=false;render()}
 });
 function render(){
 renderLibrary();

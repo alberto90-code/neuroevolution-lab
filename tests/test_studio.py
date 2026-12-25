@@ -185,6 +185,34 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(restored.snapshot(), completed)
             self.assertEqual(Experiment(checkpoint, models).snapshot(), completed)
 
+    def test_portable_model_round_trip_preserves_weights_and_rejects_replacement(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = Experiment(root / "source.json", root / "source-models")
+            model = source.start(Config.parse(CONFIG))
+            completed = wait_for(source)
+            self.assertEqual(completed["status"], "completed", completed)
+            source.rename_model(model, "Portable")
+            doc = source.export_model(model)
+            payload = json.dumps(doc).encode()
+            target = Experiment(root / "target.json", root / "target-models")
+            self.assertEqual(target.import_model(payload), {"id": model})
+            self.assertEqual(target.snapshot(), {"status": "idle"})
+            self.assertEqual(target.export_model(model), doc)
+            with self.assertRaises(RuntimeError):
+                target.import_model(payload)
+            with self.assertRaises(ValueError):
+                target.import_model(json.dumps(completed).encode())
+            with self.assertRaises(ValueError):
+                target.import_model(b" " * (64 * 1024 + 1))
+            self.assertEqual(len(target.models()["models"]), 1)
+            target.load_model(model)
+            inputs = {"x1": 0.5, "x2": -0.5}
+            self.assertEqual(target.predict(inputs), source.predict(inputs))
+            target.delete_model(model)
+            with self.assertRaises(RuntimeError):
+                target.import_model(payload)
+
     def test_http_lifecycle_and_origin(self):
         with StudioServer(0) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

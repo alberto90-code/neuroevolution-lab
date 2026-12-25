@@ -11,15 +11,21 @@ MAX_BYTES = 64 * 1024
 FORMAT_VERSION = 1
 
 
+def checkpoint_document(state, weights):
+    return {"version": FORMAT_VERSION, "experiment": state,
+            "weights": [array.tolist() for array in weights]}
+
+
 def write_checkpoint(path, state, weights):
-    doc = {"version": FORMAT_VERSION, "experiment": state,
-           "weights": [array.tolist() for array in weights]}
+    raw = json.dumps(checkpoint_document(state, weights), allow_nan=False).encode("utf-8")
+    if len(raw) > MAX_BYTES:
+        raise ValueError("Studio checkpoint is too large")
     temporary = None
     try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+        with NamedTemporaryFile(mode="wb", dir=path.parent,
                                 prefix=f".{path.name}.", delete=False) as stream:
             temporary = stream.name
-            json.dump(doc, stream, allow_nan=False)
+            stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -37,6 +43,10 @@ def read_checkpoint(path, parse_config):
         if not path.parent.is_dir():
             raise
         return None
+    return decode_checkpoint(raw, parse_config)
+
+
+def decode_checkpoint(raw, parse_config):
     if len(raw) > MAX_BYTES:
         raise ValueError("Studio checkpoint is too large")
     try:
@@ -47,6 +57,10 @@ def read_checkpoint(path, parse_config):
         state = doc["experiment"]
         config = parse_config(state["config"])
         validate_experiment(state, config)
+        if "model_name" in state and not valid_model_name(state["model_name"]):
+            raise ValueError("Invalid checkpoint model name")
+        if "model_saved_at" in state and not valid_mse(state["model_saved_at"]):
+            raise ValueError("Invalid checkpoint save time")
         json.dumps(state, allow_nan=False)
         width = state["winner"]["width"]
         shapes = ((2, width), (1, width), (width, 1), (1, 1))
@@ -90,3 +104,6 @@ def validate_experiment(state, config):
 
 def valid_mse(value):
     return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+def valid_model_name(name):
+    return isinstance(name, str) and 1 <= len(name.strip()) <= 80 and name.strip().isprintable()
