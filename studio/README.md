@@ -47,6 +47,13 @@ Open **Недавно удалённые**, select a checkpoint and click
 it active, select it in that list and click **Загрузить модель**.
 Deleted checkpoints are kept in `.deleted` inside the model directory.
 
+**Скачать модель JSON** exports the selected checkpoint, including weights,
+name, and experiment results. Choose that file under **Файл модели JSON** and
+click **Импортировать модель** to add it to another library without training.
+Then select **Загрузить модель** to activate it. Existing IDs, including
+deleted models, are preserved. The separate metrics-only JSON export does
+not contain weights and cannot be imported as a model.
+
 Studio uses the same NumPy training kernel as `train.py`. Its independent
 experiments use 1200 training and 300 validation examples and never compute
 held-out test metrics. The original CLI benchmark continues to use its original
