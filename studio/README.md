@@ -42,8 +42,10 @@ training.
 
 Use **Название модели** to rename a saved model, or **Удалить модель** to
 remove it from the list. Deleting the active model clears its selection.
-Deleted checkpoints are moved to `.deleted` inside the model directory. With
-Studio stopped, move a checkpoint back to the library directory to restore it.
+Open **Недавно удалённые**, select a checkpoint and click
+**Восстановить модель** to return it to the saved models list. To make
+it active, select it in that list and click **Загрузить модель**.
+Deleted checkpoints are kept in `.deleted` inside the model directory.
 
 Studio uses the same NumPy training kernel as `train.py`. Its independent
 experiments use 1200 training and 300 validation examples and never compute
