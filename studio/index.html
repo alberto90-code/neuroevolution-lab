@@ -10,7 +10,7 @@ header{height:74px;border-bottom:1px solid var(--line);display:flex;align-items:
 main{max-width:1280px;margin:auto;padding:28px 32px 42px}.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:24px}h1{font-size:28px;letter-spacing:-1px;margin:0 0 4px}h2{font-size:16px;margin:0 0 14px}p{margin:0;color:var(--muted)}small,.muted{color:var(--muted)}
 .badge{display:inline-flex;align-items:center;gap:8px;color:var(--accent);border:1px solid #33594d;background:#142b27;border-radius:20px;padding:6px 12px;white-space:nowrap}.dot{width:7px;height:7px;background:currentColor;border-radius:50%}
 .dashboard{display:grid;grid-template-columns:290px minmax(0,1fr);gap:18px}.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}.controls{align-self:start}.controls>div{margin-bottom:20px}label{display:block;color:#cad7e4;font-weight:550;margin-bottom:8px;font-size:13px}
-input[type=number],select{width:100%;padding:11px 12px;background:#0e1721;border:1px solid #344856;border-radius:8px;color:var(--text);font:inherit}input:focus,select:focus,button:focus,a:focus{outline:2px solid var(--blue);outline-offset:3px}
+input[type=number],input[type=text],select{width:100%;padding:11px 12px;background:#0e1721;border:1px solid #344856;border-radius:8px;color:var(--text);font:inherit}input:focus,select:focus,button:focus,a:focus{outline:2px solid var(--blue);outline-offset:3px}
 .checks{display:flex;gap:8px}.checks label{margin:0;flex:1;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;border:1px solid #344856;background:#0e1721;border-radius:8px;padding:10px 6px}
 input[type=checkbox]{accent-color:var(--accent)}button,.link{font:600 14px system-ui;border:0;border-radius:8px;padding:12px 16px;cursor:pointer;background:var(--accent);color:#08241b;text-align:center;text-decoration:none}
 button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:none}.full{width:100%}.secondary{background:none;color:var(--text);border:1px solid #3c5265}.small{padding:9px 13px;font-size:13px}
@@ -38,6 +38,12 @@ button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:non
 <label for="savedModel">Модель</label>
 <select id="savedModel"></select>
 <button class="secondary small" id="loadModel" type="button" style="margin-top:10px">Загрузить модель</button>
+<form id="renameForm" style="margin-top:12px">
+<label for="modelName">Название модели</label>
+<input id="modelName" type="text" maxlength="80" required>
+<button class="secondary small" id="renameModel" type="submit" style="margin-top:10px">Сохранить название</button>
+<button class="secondary small" id="deleteModel" type="button" style="margin-top:10px">Удалить модель</button>
+</form>
 <p class="notice" id="libraryNote" role="status"></p>
 </div>
 <div class="metrics"><div class="panel metric"><small>Лучшая validation MSE</small><strong id="best">—</strong></div><div class="panel metric"><small>Ширина победителя</small><strong id="width">—</strong></div><div class="panel metric"><small>Кандидаты</small><strong id="count">0 / 9</strong></div></div>
@@ -47,6 +53,7 @@ button:disabled,.link.disabled{opacity:.42;cursor:not-allowed;pointer-events:non
 </section></div></main>
 <script>
 const $=id=>document.getElementById(id);
+let modelNames=new Map();
 let state={status:'idle'},busy=false,refreshVersion=0,libraryVersion=0;
 const fmt=x=>Number.isFinite(x)?x.toExponential(3):'—';
 function config(){return {seed:Number($('seed').value),widths:[...document.querySelectorAll('input[name=width]:checked')].map(e=>Number(e.value)),restarts:Number($('restarts').value),steps:Number($('steps').value)}}
@@ -66,6 +73,10 @@ if(!pts.length){ctx.textAlign='center';ctx.fillText('Данные появятс
 ctx.strokeStyle='#68e0b0';ctx.lineWidth=2;ctx.beginPath();pts.forEach((p,i)=>{const x=L+p.step/maxStep*(W-L-R),y=T+(hi-logs[i])/(hi-lo)*(H-T-B);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();}
 function renderLibrary(){
 const blocked=busy||state.status==='running';
+const editable=!blocked&&!!$('savedModel').value;
+$('modelName').disabled=!editable;
+$('renameModel').disabled=!editable;
+$('deleteModel').disabled=!editable;
 $('savedModel').disabled=blocked||!$('savedModel').value;
 $('loadModel').disabled=blocked||!$('savedModel').value||$('savedModel').value===state.id;
 }
@@ -76,26 +87,43 @@ if(version!==libraryVersion)return;
 $('library').hidden=!library.enabled;
 const select=$('savedModel'),previous=select.value||state.id;
 select.replaceChildren();
+modelNames=new Map(library.models.map(model=>[model.id,model.name||'']));
 for(const model of library.models){
 const active=model.id===state.id?' (активна)':'';
 const saved=new Date(model.saved_at*1000).toLocaleString('ru');
 const label=saved+' · seed '+model.seed+' · '+model.winner.width+' нейронов · MSE '+fmt(model.winner.validation_mse)+' · '+model.id.slice(0,8)+active;
-select.add(new Option(label,model.id));
+select.add(new Option(model.name?model.name+' · '+label:label,model.id));
 }
 if(!library.models.length)select.add(new Option('Пока нет сохранённых моделей',''));
 if(library.models.some(model=>model.id===previous))select.value=previous;
+if(select.value!==previous||!$('modelName').matches(':focus'))showModelName();
 renderLibrary();
 }
-$('savedModel').addEventListener('change',renderLibrary);
-$('loadModel').addEventListener('click',async ()=>{
-if(busy||state.status==='running')return;
+function showModelName(){
+$('modelName').value=modelNames.get($('savedModel').value)||'';
+}
+$('savedModel').addEventListener('change',()=>{showModelName();renderLibrary()});
+async function changeModel(action, fields, message){
+const id=$('savedModel').value;
+if(!id||busy||state.status==='running')return;
 busy=true;$('error').textContent='';$('libraryNote').textContent='';render();
 try{
-await request('/api/models/load',{id:$('savedModel').value});
-await refresh();
-$('libraryNote').textContent='Модель загружена';
+await request('/api/models/'+action,{id,...fields});
+await refresh(true);
+showModelName();
+$('libraryNote').textContent=message;
 }catch(err){$('libraryNote').textContent=err.message}
 finally{busy=false;render()}
+}
+$('loadModel').addEventListener('click',()=>changeModel('load',{},'Модель загружена'));
+$('renameForm').addEventListener('submit',event=>{
+event.preventDefault();
+changeModel('rename',{name:$('modelName').value},'Название сохранено');
+});
+$('deleteModel').addEventListener('click',()=>{
+if(confirm('Убрать выбранную модель из библиотеки?')){
+changeModel('delete',{},'Модель удалена из библиотеки');
+}
 });
 function render(){
 renderLibrary();
@@ -110,13 +138,13 @@ $('active').textContent=state.active?state.active.width+' нейронов · з
 $('results').replaceChildren();const candidates=state.candidates||[];if(!candidates.length){let r=$('results').insertRow(),c=r.insertCell();c.colSpan=4;c.textContent='Пока нет результатов';}
 for(const c of candidates){let r=$('results').insertRow();if(w&&w.width===c.width&&w.restart===c.restart)r.className='best';[c.width,c.restart,c.parameters,fmt(c.validation_mse)].forEach(v=>r.insertCell().textContent=v)}
 if(state.status==='failed')$('error').textContent=state.error||'Ошибка обучения';diagram(w?.width);draw();}
-async function refresh(){
+async function refresh(forceLibrary=false){
 const version=++refreshVersion;
 try{
 const next=await request('/api/status');
 if(version!==refreshVersion)return;
 const changed=next.id!==state.id;
-const updateLibrary=changed||next.status!==state.status||version===1;
+const updateLibrary=forceLibrary||changed||next.status!==state.status||version===1;
 if(changed){$('prediction').textContent='—';$('target').textContent='—';$('predictionNote').textContent=next.status==='completed'?'Введите значения и нажмите «Рассчитать».':'Доступно после обучения.'}
 state=next;render();
 if(updateLibrary)await refreshLibrary();
